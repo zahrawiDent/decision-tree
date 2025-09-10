@@ -1,374 +1,416 @@
 import { createFileRoute } from '@tanstack/solid-router'
-import { createSignal, createMemo, For, Show } from 'solid-js';
+import { onMount, createSignal } from 'solid-js';
 import * as d3 from 'd3';
+import { getSpecialtyNodes } from '../data/decisionNodes';
+import type { DecisionNode } from '../data/decisionTreeTypes';
 
 export const Route = createFileRoute('/tree2')({
   component: RouteComponent,
 })
 
-function RouteComponent() {
-  return <DecisionTreeHierarchical />
+type TreeNode = {
+  id: string
+  name: string
+  children?: TreeNode[]
+  data?: DecisionNode
 }
 
-// Well-structured data types
-const NodeType = {
-  DECISION: 'decision',
-  CHANCE: 'chance',
-  OUTCOME: 'outcome'
-};
+function RouteComponent() {
+  const [currentNode, setCurrentNode] = createSignal<DecisionNode | null>(null);
 
-const createNode = (id: string, label: string, type: string, value = null, probability = null) => ({
-  id,
-  label,
-  type,
-  value, // For outcome nodes
-  probability, // For chance nodes
-  children: [],
-  expanded: true,
-  metadata: {
-    created: new Date(),
-    confidence: type === NodeType.OUTCOME ? Math.random() : null
-  }
-});
+  // Convert decisionNodes to tree structure
+  const buildTreeFromNodes = (nodes: DecisionNode[]): TreeNode => {
+    const nodeMap = new Map<string, TreeNode>();
+    const rootNode = nodes.find(node => node.id === 'endo-initial');
 
-// Sample decision tree data structure
-const sampleTreeData = {
-  ...createNode('root', 'Investment Decision', NodeType.DECISION),
-  children: [
-    {
-      ...createNode('invest', 'Invest $10k', NodeType.CHANCE),
-      probability: 0.7,
-      children: [
-        {
-          ...createNode('high-return', 'High Return', NodeType.OUTCOME, 25000),
-          probability: 0.4
-        },
-        {
-          ...createNode('medium-return', 'Medium Return', NodeType.OUTCOME, 15000),
-          probability: 0.4
-        },
-        {
-          ...createNode('loss', 'Loss', NodeType.OUTCOME, -5000),
-          probability: 0.2
-        }
-      ]
-    },
-    {
-      ...createNode('save', 'Keep in Savings', NodeType.CHANCE),
-      probability: 0.3,
-      children: [
-        {
-          ...createNode('inflation-low', 'Low Inflation', NodeType.OUTCOME, 10500),
-          probability: 0.6
-        },
-        {
-          ...createNode('inflation-high', 'High Inflation', NodeType.OUTCOME, 9500),
-          probability: 0.4
-        }
-      ]
-    },
-    {
-      ...createNode('research', 'Research More Options', NodeType.DECISION),
-      children: [
-        {
-          ...createNode('bonds', 'Government Bonds', NodeType.OUTCOME, 12000)
-        },
-        {
-          ...createNode('stocks', 'Index Funds', NodeType.CHANCE),
-          children: [
-            {
-              ...createNode('bull-market', 'Bull Market', NodeType.OUTCOME, 18000),
-              probability: 0.7
-            },
-            {
-              ...createNode('bear-market', 'Bear Market', NodeType.OUTCOME, 8000),
-              probability: 0.3
-            }
-          ]
-        }
-      ]
-    }
-  ]
-};
+    if (!rootNode) return { id: 'root', name: 'No data available' };
 
-const TreeNode = (props) => {
-  const [isHovered, setIsHovered] = createSignal(false);
+    const buildNode = (node: DecisionNode): TreeNode => {
+      if (nodeMap.has(node.id)) return nodeMap.get(node.id)!;
 
-  const nodeColor = () => {
-    switch (props.node.data.type) {
-      case NodeType.DECISION: return isHovered() ? '#4f46e5' : '#6366f1';
-      case NodeType.CHANCE: return isHovered() ? '#dc2626' : '#ef4444';
-      case NodeType.OUTCOME: return isHovered() ? '#059669' : '#10b981';
-      default: return '#6b7280';
-    }
-  };
+      const treeNode: TreeNode = {
+        id: node.id,
+        name: node.title,
+        data: node
+      };
 
-  const nodeShape = () => {
-    switch (props.node.data.type) {
-      case NodeType.DECISION: return 'rect';
-      case NodeType.CHANCE: return 'circle';
-      case NodeType.OUTCOME: return 'diamond';
-      default: return 'circle';
-    }
-  };
+      nodeMap.set(node.id, treeNode);
 
-  const formatValue = (value) => {
-    if (value === null) return '';
-    return value >= 0 ? `+$${value.toLocaleString()}` : `-$${Math.abs(value).toLocaleString()}`;
-  };
-
-  const toggleExpanded = () => {
-    props.onToggleNode(props.node.data.id);
-  };
-
-  return (
-    <g transform={`translate(${props.node.x}, ${props.node.y})`}>
-      {/* Node shape */}
-      <Show when={nodeShape() === 'rect'}>
-        <rect
-          x="-40"
-          y="-15"
-          width="80"
-          height="30"
-          rx="4"
-          fill={nodeColor()}
-          stroke="#ffffff"
-          stroke-width="2"
-          onMouseEnter={() => setIsHovered(true)}
-          onMouseLeave={() => setIsHovered(false)}
-          onClick={toggleExpanded}
-          style="cursor: pointer;"
-        />
-      </Show>
-
-      <Show when={nodeShape() === 'circle'}>
-        <circle
-          r="20"
-          fill={nodeColor()}
-          stroke="#ffffff"
-          stroke-width="2"
-          onMouseEnter={() => setIsHovered(true)}
-          onMouseLeave={() => setIsHovered(false)}
-          onClick={toggleExpanded}
-          style="cursor: pointer;"
-        />
-      </Show>
-
-      <Show when={nodeShape() === 'diamond'}>
-        <polygon
-          points="-25,0 0,-15 25,0 0,15"
-          fill={nodeColor()}
-          stroke="#ffffff"
-          stroke-width="2"
-          onMouseEnter={() => setIsHovered(true)}
-          onMouseLeave={() => setIsHovered(false)}
-          onClick={toggleExpanded}
-          style="cursor: pointer;"
-        />
-      </Show>
-
-      {/* Node label */}
-      <text
-        text-anchor="middle"
-        dy="4"
-        fill="white"
-        font-size="11"
-        font-weight="600"
-        pointer-events="none"
-      >
-        {props.node.data.label}
-      </text>
-
-      {/* Probability label */}
-      <Show when={props.node.data.probability !== null}>
-        <text
-          text-anchor="middle"
-          dy="35"
-          fill="#374151"
-          font-size="10"
-          pointer-events="none"
-        >
-          p = {(props.node.data.probability * 100).toFixed(0)}%
-        </text>
-      </Show>
-
-      {/* Value label */}
-      <Show when={props.node.data.value !== null}>
-        <text
-          text-anchor="middle"
-          dy="45"
-          fill={props.node.data.value >= 0 ? '#059669' : '#dc2626'}
-          font-size="12"
-          font-weight="bold"
-          pointer-events="none"
-        >
-          {formatValue(props.node.data.value)}
-        </text>
-      </Show>
-
-      {/* Expand/collapse indicator */}
-      <Show when={props.node.children && props.node.children.length > 0}>
-        <text
-          text-anchor="middle"
-          dy="-25"
-          fill="#6b7280"
-          font-size="14"
-          pointer-events="none"
-        >
-          {props.node.data.expanded ? '−' : '+'}
-        </text>
-      </Show>
-    </g>
-  );
-};
-
-const TreeLink = (props) => {
-  const linkPath = d3.linkVertical()
-    .x(d => d.x)
-    .y(d => d.y);
-
-  return (
-    <path
-      d={linkPath(props.link)}
-      fill="none"
-      stroke="#9ca3af"
-      stroke-width="2"
-      opacity="0.7"
-    />
-  );
-};
-
-const DecisionTreeHierarchical = () => {
-  const [treeData, setTreeData] = createSignal(sampleTreeData);
-  const [selectedNode, setSelectedNode] = createSignal(null);
-
-  // Filter tree based on expanded state
-  const filterExpandedNodes = (node) => {
-    const filteredNode = { ...node };
-    if (node.children && node.expanded) {
-      filteredNode.children = node.children.map(filterExpandedNodes);
-    } else {
-      filteredNode.children = [];
-    }
-    return filteredNode;
-  };
-
-  const layout = createMemo(() => {
-    const filteredData = filterExpandedNodes(treeData());
-    const root = d3.hierarchy(filteredData);
-
-    // Calculate tree layout
-    const treeLayout = d3.tree()
-      .size([600, 400])
-      .separation((a, b) => a.parent === b.parent ? 1.5 : 2);
-
-    const layoutRoot = treeLayout(root);
-
-    // Center the tree
-    const nodes = layoutRoot.descendants();
-    const minX = d3.min(nodes, d => d.x);
-    const maxX = d3.max(nodes, d => d.x);
-    const width = maxX - minX;
-    const centerOffset = (600 - width) / 2 - minX;
-
-    nodes.forEach(node => {
-      node.x += centerOffset + 100; // Add left margin
-      node.y += 50; // Add top margin
-    });
-
-    return layoutRoot;
-  });
-
-  const toggleNode = (nodeId) => {
-    const updateNodeExpansion = (node) => {
-      if (node.id === nodeId) {
-        return { ...node, expanded: !node.expanded };
+      if (node.type === 'question') {
+        treeNode.children = node.options.map(option => {
+          const childNode = nodes.find(n => n.id === option.nextNodeId);
+          return childNode ? buildNode(childNode) : {
+            id: option.nextNodeId,
+            name: option.label
+          };
+        });
       }
-      if (node.children) {
-        return {
-          ...node,
-          children: node.children.map(updateNodeExpansion)
-        };
-      }
-      return node;
+
+      return treeNode;
     };
 
-    setTreeData(updateNodeExpansion(treeData()));
+    return buildNode(rootNode);
   };
 
-  const calculateExpectedValue = (node) => {
-    if (node.data.type === NodeType.OUTCOME) {
-      return node.data.value || 0;
-    }
-    if (node.children && node.children.length > 0) {
-      return node.children.reduce((sum, child) => {
-        const childValue = calculateExpectedValue(child);
-        const probability = child.data.probability || 1;
-        return sum + (childValue * probability);
-      }, 0);
-    }
-    return 0;
-  };
+  onMount(() => {
+    const endoNodes = getSpecialtyNodes('endodontics');
+    const data = buildTreeFromNodes(endoNodes);
 
-  const rootExpectedValue = () => {
-    const root = layout();
-    return calculateExpectedValue(root);
-  };
+    // Tree layout configuration
+    const width = 800
+    const dx = 180   // increased horizontal spacing
+    const dy = 120   // increased vertical spacing
+    const rectWidth = 150  // slightly wider rectangles
+    const rectHeight = 60  // slightly taller rectangles
+
+    // Create hierarchy and set initial positions
+    const root = d3.hierarchy(data)
+      ; (root as any).x0 = 0
+      ; (root as any).y0 = 0
+    root.children?.forEach(collapse) // collapse all initially except root
+
+    // Tree layout generator
+    const treeLayout = d3.tree<any>().nodeSize([dx, dy])
+
+    // SVG setup with initial viewBox (will be updated dynamically)
+    const svg = d3
+      .select("#tree-container")
+      .append("svg")
+      .attr("viewBox", [-width / 2, -40, width, dx * (root.height + 100)])
+      .style("font", "12px sans-serif")
+      .style("user-select", "none")
+
+    // Function to update viewBox based on actual tree bounds
+    function updateViewBox() {
+      const nodes = root.descendants()
+      if (nodes.length === 0) return
+
+      const minX = d3.min(nodes, (d: any) => d.x - rectWidth / 2 - 20) || 0
+      const maxX = d3.max(nodes, (d: any) => d.x + rectWidth / 2 + 20) || 0
+      const minY = d3.min(nodes, (d: any) => d.y - rectHeight / 2 - 20) || 0
+      const maxY = d3.max(nodes, (d: any) => d.y + rectHeight / 2 + 20) || 0
+
+      const treeWidth = maxX - minX
+      const treeHeight = maxY - minY
+
+      svg.attr("viewBox", [minX, minY, treeWidth, treeHeight])
+    }
+
+    // Groups for links and nodes
+    const gLink = svg.append("g")
+      .attr("fill", "none")
+      .attr("stroke", "#6c757d")
+      .attr("stroke-opacity", 0.6)
+      .attr("stroke-width", 1.5)
+
+    const gNode = svg.append("g")
+      .attr("cursor", "pointer")
+      .attr("stroke-linejoin", "round")
+      .attr("stroke-width", 2)
+
+    // Link generator for paths
+    const linkGenerator = d3.linkVertical<any, any>().x(d => d.x).y(d => d.y)
+
+    // Add tooltip div
+    const tooltip = d3.select("body")
+      .append("div")
+      .attr("class", "tree-tooltip")
+      .style("position", "absolute")
+      .style("visibility", "hidden")
+      .style("background", "rgba(0, 0, 0, 0.8)")
+      .style("color", "white")
+      .style("padding", "8px 12px")
+      .style("border-radius", "4px")
+      .style("font-size", "12px")
+      .style("pointer-events", "none")
+      .style("z-index", "1000")
+      .style("max-width", "200px")
+      .style("word-wrap", "break-word")
+
+    update(root)
+    updateViewBox()
+
+    /**
+     * Updates the tree visualization with transitions.
+     * @param source The source node for the transition.
+     */
+    function update(source: any) {
+      treeLayout(root)
+
+      const nodes = root.descendants()
+      const links = root.links()
+
+      // Update viewBox after layout
+      updateViewBox()
+
+      // ---- NODES ----
+      const node = gNode.selectAll("g").data(nodes, (_d, i) => i)
+
+      const nodeEnter = node
+        .enter()
+        .append("g")
+        .attr("transform", (_d: any) => `translate(${(source as any).x0},${(source as any).y0})`)
+        .on("click", (_, d: any) => {
+          // Focus node without toggling expand/collapse
+          if (d.data) {
+            setCurrentNode(d.data);
+          }
+        })
+        .on("mouseenter", function(event, d: any) {
+          const fullText = d.data.name
+          const truncatedText = truncateText(fullText, rectWidth - 20)
+
+          // Only show tooltip if text is truncated
+          if (fullText !== truncatedText) {
+            tooltip
+              .style("visibility", "visible")
+              .text(fullText)
+              .style("left", (event.pageX + 10) + "px")
+              .style("top", (event.pageY - 10) + "px")
+          }
+        })
+        .on("mousemove", function(event) {
+          tooltip
+            .style("left", (event.pageX + 10) + "px")
+            .style("top", (event.pageY - 10) + "px")
+        })
+        .on("mouseleave", function() {
+          tooltip.style("visibility", "hidden")
+        })
+
+      // Add rectangles
+      nodeEnter
+        .append("rect")
+        .attr("x", -rectWidth / 2)
+        .attr("y", -rectHeight / 2)
+        .attr("width", rectWidth)
+        .attr("height", rectHeight)
+        .attr("fill", (d: any) => d._children ? "#e3f2fd" : "#f8f9fa")
+        .attr("stroke", (d: any) => d._children ? "#2196f3" : "#6c757d")
+        .attr("stroke-width", (d: any) => d._children ? 2 : 1)
+        .attr("rx", 8)
+        .attr("ry", 8)
+
+      // Add text with truncation
+      nodeEnter
+        .append("text")
+        .attr("text-anchor", "middle")
+        .attr("dominant-baseline", "middle")
+        .attr("fill", "#333")
+        .text((d: any) => truncateText(d.data.name, rectWidth - 20))
+
+      // Add expand/collapse indicator only for nodes with children
+      nodeEnter.filter((d: any) => d.children || d._children)
+        .append("circle")
+        .attr("cx", rectWidth / 2 - 15)
+        .attr("cy", -rectHeight / 2 + 15)
+        .attr("r", 10)
+        .attr("fill", (d: any) => d._children ? "#2196f3" : "#f8f9fa")
+        .attr("stroke", (d: any) => d._children ? "#2196f3" : "#6c757d")
+        .attr("stroke-width", 1)
+        .style("cursor", "pointer")
+        .on("click", (event: any, d: any) => {
+          event.stopPropagation(); // Prevent node click
+          if (d.children) {
+            d._children = d.children   // save current children
+            d.children = null          // collapse
+          } else {
+            d.children = d._children   // restore saved children
+            d._children = null
+          }
+          update(d)
+        })
+
+      nodeEnter.filter((d: any) => d.children || d._children)
+        .append("text")
+        .attr("x", rectWidth / 2 - 15)
+        .attr("y", -rectHeight / 2 + 15)
+        .attr("text-anchor", "middle")
+        .attr("dominant-baseline", "middle")
+        .attr("fill", (d: any) => d._children ? "white" : "#666")
+        .attr("font-size", "12px")
+        .attr("font-weight", "bold")
+        .style("pointer-events", "none")
+        .text((d: any) => d._children ? "+" : d.children ? "−" : "+")
+
+      const nodeUpdate = nodeEnter.merge(node as any)
+
+      nodeUpdate
+        .transition()
+        .duration(400)
+        .attr("transform", (d: any) => `translate(${d.x},${d.y})`)
+
+      // Update rectangle fill based on collapsed state
+      nodeUpdate.select("rect")
+        .attr("fill", (d: any) => d._children ? "#e3f2fd" : "#f8f9fa")
+        .attr("stroke", (d: any) => d._children ? "#2196f3" : "#6c757d")
+        .attr("stroke-width", (d: any) => d._children ? 2 : 1)
+
+      // Update expand/collapse indicator only for nodes with children
+      nodeUpdate.filter((d: any) => d.children || d._children).select("circle")
+        .attr("cx", rectWidth / 2 - 15)
+        .attr("cy", -rectHeight / 2 + 15)
+        .attr("fill", (d: any) => d._children ? "#2196f3" : "#f8f9fa")
+        .attr("stroke", (d: any) => d._children ? "#2196f3" : "#6c757d")
+        .style("cursor", "pointer")
+        .on("click", (event: any, d: any) => {
+          event.stopPropagation(); // Prevent node click
+          if (d.children) {
+            d._children = d.children   // save current children
+            d.children = null          // collapse
+          } else {
+            d.children = d._children   // restore saved children
+            d._children = null
+          }
+          update(d)
+        })
+
+      nodeUpdate.filter((d: any) => d.children || d._children).selectAll("text").filter(function() {
+        return d3.select(this).attr("font-size") === "12px"
+      })
+        .attr("fill", (d: any) => d._children ? "white" : "#666")
+        .style("pointer-events", "none")
+        .text((d: any) => d._children ? "+" : d.children ? "−" : "+")
+
+      const nodeExit = node.exit()
+        .transition()
+        .duration(400)
+        .attr("transform", (_d: any) => `translate(${source.x},${source.y})`)
+        .remove()
+
+      nodeExit.select("rect").attr("fill-opacity", 1e-6)
+      nodeExit.select("text").attr("fill-opacity", 1e-6)
+
+      // ---- LINKS ----
+      const link = gLink.selectAll("path").data(links, (_d, i) => i)
+
+      const linkEnter = link.enter().append("path").attr("d", (_d: any) => {
+        const o = { x: (source as any).x0, y: (source as any).y0 }
+        return linkGenerator({ source: o, target: o })
+      })
+
+        ; (link as any).merge(linkEnter)
+          .transition()
+          .duration(400)
+          .attr("d", linkGenerator)
+
+      link.exit()
+        .transition()
+        .duration(400)
+        .attr("d", (_d: any) => {
+          const o = { x: source.x, y: source.y }
+          return linkGenerator({ source: o, target: o })
+        })
+        .remove()
+
+      // save old positions for transitions
+      nodes.forEach((d: any) => {
+        ; (d as any).x0 = d.x
+          ; (d as any).y0 = d.y
+      })
+    }
+
+    /**
+     * Recursively collapses all children of a node.
+     * @param d The node to collapse.
+     */
+    function collapse(d: any) {
+      if (d.children) {
+        d._children = d.children
+        d._children.forEach(collapse)
+        d.children = null
+      }
+    }
+
+    /**
+     * Truncates text to fit within the specified width
+     * @param text The text to truncate
+     * @param maxWidth Maximum width in pixels
+     * @returns Truncated text with ellipsis if needed
+     */
+    function truncateText(text: string, maxWidth: number): string {
+      // Create a temporary text element to measure width
+      const tempText = svg.append("text")
+        .style("font", "12px sans-serif")
+        .text(text)
+
+      const textWidth = (tempText.node() as SVGTextContentElement).getComputedTextLength()
+      tempText.remove()
+
+      if (textWidth <= maxWidth) {
+        return text
+      }
+
+      // Binary search to find the optimal truncation point
+      let left = 0
+      let right = text.length
+      let result = text
+
+      while (left < right) {
+        const mid = Math.floor((left + right + 1) / 2)
+        const truncated = text.substring(0, mid) + "..."
+
+        const testText = svg.append("text")
+          .style("font", "12px sans-serif")
+          .text(truncated)
+
+        const width = (testText.node() as SVGTextContentElement).getComputedTextLength()
+        testText.remove()
+
+        if (width <= maxWidth) {
+          result = truncated
+          left = mid
+        } else {
+          right = mid - 1
+        }
+      }
+
+      return result
+    }
+
+    // Cleanup function
+    return () => {
+      tooltip.remove()
+    }
+  })
 
   return (
-    <div class="w-full p-6 bg-gray-50">
-      <div class="mb-6">
-        <h2 class="text-2xl font-bold text-gray-800 mb-2">
-          Hierarchical Decision Tree
-        </h2>
-        <div class="flex gap-6 text-sm text-gray-600">
-          <div class="flex items-center gap-2">
-            <div class="w-4 h-4 bg-indigo-500 rounded"></div>
-            <span>Decision Node</span>
-          </div>
-          <div class="flex items-center gap-2">
-            <div class="w-4 h-4 bg-red-500 rounded-full"></div>
-            <span>Chance Node</span>
-          </div>
-          <div class="flex items-center gap-2">
-            <div class="w-4 h-4 bg-green-500 transform rotate-45"></div>
-            <span>Outcome Node</span>
-          </div>
-          <div class="ml-auto font-semibold">
-            Expected Value: {rootExpectedValue().toLocaleString('en-US', {
-              style: 'currency',
-              currency: 'USD'
-            })}
-          </div>
-        </div>
-      </div>
-
-      <div class="bg-white rounded-lg shadow-lg p-4 overflow-auto">
-        <svg width="800" height="500" class="border rounded">
-          {/* Links */}
-          <For each={layout().links()}>
-            {(link) => <TreeLink link={link} />}
-          </For>
-
-          {/* Nodes */}
-          <For each={layout().descendants()}>
-            {(node) => (
-              <TreeNode
-                node={node}
-                onToggleNode={toggleNode}
-                onSelectNode={setSelectedNode}
-              />
+    <div style="display: flex; width: 100%; height: 600px;">
+      <div id="tree-container" style="flex: 1; height: 100%;" />
+      <div id="sidebar" style="width: 300px; padding: 20px; border-left: 1px solid #ccc; overflow-y: auto;">
+        <h3>Node Information</h3>
+        {currentNode() ? (
+          <div>
+            <h4>{currentNode()?.title}</h4>
+            <p><strong>Type:</strong> {currentNode()?.type}</p>
+            {currentNode()?.type === 'question' && (
+              <div>
+                <p><strong>Question:</strong> {(currentNode() as any)?.question}</p>
+                <p><strong>Options:</strong></p>
+                <ul>
+                  {(currentNode() as any)?.options?.map((option: any) => (
+                    <li>{option.label}</li>
+                  ))}
+                </ul>
+              </div>
             )}
-          </For>
-        </svg>
-      </div>
-
-      <div class="mt-4 text-xs text-gray-500">
-        <p>💡 Click on nodes to expand/collapse branches</p>
-        <p>🔲 Square = Decision | 🔴 Circle = Chance | 🔶 Diamond = Outcome</p>
+            {currentNode()?.type === 'recommendation' && (
+              <div>
+                <p><strong>Recommendation:</strong> {(currentNode() as any)?.recommendation?.name}</p>
+                <p><strong>Description:</strong> {(currentNode() as any)?.recommendation?.description}</p>
+                <p><strong>Procedure:</strong></p>
+                <ul>
+                  {(currentNode() as any)?.recommendation?.procedure?.map((step: string) => (
+                    <li>{step}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        ) : (
+          <p>Click on a node to view details</p>
+        )}
       </div>
     </div>
-  );
-};
-
-// export default DecisionTreeHierarchical;
+  )
+}

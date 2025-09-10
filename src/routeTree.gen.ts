@@ -9,26 +9,20 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as Tree4RouteImport } from './routes/tree4'
-import { Route as Tree3RouteImport } from './routes/tree3'
 import { Route as Tree2RouteImport } from './routes/tree2'
+import { Route as TreeClaudeRouteImport } from './routes/tree-claude'
 import { Route as TreeRouteImport } from './routes/tree'
 import { Route as SpecialityRouteImport } from './routes/$speciality'
 import { Route as IndexRouteImport } from './routes/index'
 
-const Tree4Route = Tree4RouteImport.update({
-  id: '/tree4',
-  path: '/tree4',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const Tree3Route = Tree3RouteImport.update({
-  id: '/tree3',
-  path: '/tree3',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const Tree2Route = Tree2RouteImport.update({
   id: '/tree2',
   path: '/tree2',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TreeClaudeRoute = TreeClaudeRouteImport.update({
+  id: '/tree-claude',
+  path: '/tree-claude',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TreeRoute = TreeRouteImport.update({
@@ -51,72 +45,54 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/$speciality': typeof SpecialityRoute
   '/tree': typeof TreeRoute
+  '/tree-claude': typeof TreeClaudeRoute
   '/tree2': typeof Tree2Route
-  '/tree3': typeof Tree3Route
-  '/tree4': typeof Tree4Route
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/$speciality': typeof SpecialityRoute
   '/tree': typeof TreeRoute
+  '/tree-claude': typeof TreeClaudeRoute
   '/tree2': typeof Tree2Route
-  '/tree3': typeof Tree3Route
-  '/tree4': typeof Tree4Route
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/$speciality': typeof SpecialityRoute
   '/tree': typeof TreeRoute
+  '/tree-claude': typeof TreeClaudeRoute
   '/tree2': typeof Tree2Route
-  '/tree3': typeof Tree3Route
-  '/tree4': typeof Tree4Route
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/$speciality' | '/tree' | '/tree2' | '/tree3' | '/tree4'
+  fullPaths: '/' | '/$speciality' | '/tree' | '/tree-claude' | '/tree2'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/$speciality' | '/tree' | '/tree2' | '/tree3' | '/tree4'
-  id:
-    | '__root__'
-    | '/'
-    | '/$speciality'
-    | '/tree'
-    | '/tree2'
-    | '/tree3'
-    | '/tree4'
+  to: '/' | '/$speciality' | '/tree' | '/tree-claude' | '/tree2'
+  id: '__root__' | '/' | '/$speciality' | '/tree' | '/tree-claude' | '/tree2'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   SpecialityRoute: typeof SpecialityRoute
   TreeRoute: typeof TreeRoute
+  TreeClaudeRoute: typeof TreeClaudeRoute
   Tree2Route: typeof Tree2Route
-  Tree3Route: typeof Tree3Route
-  Tree4Route: typeof Tree4Route
 }
 
 declare module '@tanstack/solid-router' {
   interface FileRoutesByPath {
-    '/tree4': {
-      id: '/tree4'
-      path: '/tree4'
-      fullPath: '/tree4'
-      preLoaderRoute: typeof Tree4RouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/tree3': {
-      id: '/tree3'
-      path: '/tree3'
-      fullPath: '/tree3'
-      preLoaderRoute: typeof Tree3RouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/tree2': {
       id: '/tree2'
       path: '/tree2'
       fullPath: '/tree2'
       preLoaderRoute: typeof Tree2RouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tree-claude': {
+      id: '/tree-claude'
+      path: '/tree-claude'
+      fullPath: '/tree-claude'
+      preLoaderRoute: typeof TreeClaudeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/tree': {
@@ -147,9 +123,8 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   SpecialityRoute: SpecialityRoute,
   TreeRoute: TreeRoute,
+  TreeClaudeRoute: TreeClaudeRoute,
   Tree2Route: Tree2Route,
-  Tree3Route: Tree3Route,
-  Tree4Route: Tree4Route,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
