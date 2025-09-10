@@ -19,3 +19,13 @@ export interface Node {
 }
 
 export type DecisionTree = Record<string, Node>;
+
+export interface TreeNode {
+  id: string;
+  name: string;
+  type: 'question' | 'outcome';
+  question?: string;
+  outcome?: Outcome;
+  children?: TreeNode[];
+  _children?: TreeNode[]; // For collapsed nodes
+}

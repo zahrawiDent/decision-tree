@@ -11,9 +11,15 @@
   "dependencies": {
     "@tailwindcss/postcss": "^4.1.12",
     "@tailwindcss/vite": "^4.1.12",
+    "@tanstack/solid-router": "^1.131.36",
+    "@tanstack/solid-router-devtools": "^1.131.36",
+    "@types/d3": "^7.4.3",
+    "d3": "^7.9.0",
+    "solid-icons": "^1.1.0",
     "solid-js": "^1.9.8"
   },
   "devDependencies": {
+    "@tanstack/router-plugin": "^1.131.36",
     "autoprefixer": "^10.4.21",
     "postcss": "^8.5.6",
     "tailwindcss": "^4.1.12",

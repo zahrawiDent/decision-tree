@@ -1,4 +1,4 @@
-import type { DecisionTree } from './types';
+import type { DecisionTree, TreeNode } from './types';
 
 export const decisionTree: DecisionTree = {
   root: {
@@ -505,3 +505,36 @@ export const decisionTree: DecisionTree = {
     },
   },
 };
+
+// Function to convert flat structure to hierarchical tree for D3
+export function buildTree(rootId: string = 'root'): TreeNode {
+  const visited = new Set<string>();
+
+  function buildNode(id: string): TreeNode {
+    if (visited.has(id)) {
+      return { id, name: 'Circular reference', type: 'question' };
+    }
+    visited.add(id);
+
+    const node = decisionTree[id];
+    if (!node) {
+      return { id, name: 'Node not found', type: 'question' };
+    }
+
+    const treeNode: TreeNode = {
+      id: node.id,
+      name: node.type === 'question' ? (node.question || 'Question') : (node.outcome?.title || 'Outcome'),
+      type: node.type,
+      question: node.question,
+      outcome: node.outcome,
+    };
+
+    if (node.type === 'question' && node.options) {
+      treeNode.children = node.options.map(option => buildNode(option.nextId));
+    }
+
+    return treeNode;
+  }
+
+  return buildNode(rootId);
+}
