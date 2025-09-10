@@ -72,38 +72,95 @@ function RouteComponent() {
     // Tree layout generator
     const treeLayout = d3.tree<any>().nodeSize([dx, dy])
 
-    // SVG setup with initial viewBox (will be updated dynamically)
+    // Calculate reasonable height based on tree depth
+    const maxHeight = Math.min(dx * (root.height + 2), 1200) // Cap at 1200px max height
+    const viewBoxHeight = Math.max(maxHeight, 600) // Minimum 600px height
+
+    // SVG setup with fixed viewBox and zoom behavior
     const svg = d3
       .select("#tree-container")
       .append("svg")
-      .attr("viewBox", [-width / 2, -40, width, dx * (root.height + 100)])
+      .attr("viewBox", [-width / 2, -40, width, viewBoxHeight])
       .style("font", "12px sans-serif")
       .style("user-select", "none")
 
-    // Function to update viewBox based on actual tree bounds
-    function updateViewBox() {
-      const nodes = root.descendants()
-      if (nodes.length === 0) return
+    // Add zoom behavior with reasonable limits and smooth transitions
+    const zoom = d3.zoom<SVGSVGElement, unknown>()
+      .scaleExtent([0.5, 3]) // Limit zoom between 50% and 300%
+      .translateExtent([[-width * 2, -viewBoxHeight], [width * 2, viewBoxHeight * 2]]) // More generous pan area
+      .wheelDelta((event) => -event.deltaY * (event.deltaMode ? 120 : 1) / 500) // Smoother wheel zoom
+      .on("zoom", (event) => {
+        g.attr("transform", event.transform)
+      })
 
-      const minX = d3.min(nodes, (d: any) => d.x - rectWidth / 2 - 20) || 0
-      const maxX = d3.max(nodes, (d: any) => d.x + rectWidth / 2 + 20) || 0
-      const minY = d3.min(nodes, (d: any) => d.y - rectHeight / 2 - 20) || 0
-      const maxY = d3.max(nodes, (d: any) => d.y + rectHeight / 2 + 20) || 0
+    svg.call(zoom)
 
-      const treeWidth = maxX - minX
-      const treeHeight = maxY - minY
+    // Add zoom controls
+    const zoomControls = d3.select("#tree-container")
+      .append("div")
+      .attr("class", "zoom-controls")
+      .style("position", "absolute")
+      .style("top", "10px")
+      .style("right", "10px")
+      .style("z-index", "10")
 
-      svg.attr("viewBox", [minX, minY, treeWidth, treeHeight])
-    }
+    zoomControls.append("button")
+      .text("Zoom In")
+      .style("display", "block")
+      .style("margin-bottom", "5px")
+      .style("padding", "5px 10px")
+      .style("background", "#2196f3")
+      .style("color", "white")
+      .style("border", "none")
+      .style("border-radius", "4px")
+      .style("cursor", "pointer")
+      .on("click", () => {
+        svg.transition().call(zoom.scaleBy, 1.2)
+      })
 
-    // Groups for links and nodes
-    const gLink = svg.append("g")
+    zoomControls.append("button")
+      .text("Zoom Out")
+      .style("display", "block")
+      .style("margin-bottom", "5px")
+      .style("padding", "5px 10px")
+      .style("background", "#2196f3")
+      .style("color", "white")
+      .style("border", "none")
+      .style("border-radius", "4px")
+      .style("cursor", "pointer")
+      .on("click", () => {
+        svg.transition().call(zoom.scaleBy, 0.8)
+      })
+
+    zoomControls.append("button")
+      .text("Reset")
+      .style("display", "block")
+      .style("padding", "5px 10px")
+      .style("background", "#666")
+      .style("color", "white")
+      .style("border", "none")
+      .style("border-radius", "4px")
+      .style("cursor", "pointer")
+      .on("click", () => {
+        // Reset to initial zoom and center
+        const initialTransform = d3.zoomIdentity
+          .translate(0, 50) // Center the tree with slight offset
+          .scale(1.5) // Initial zoom level
+        svg.transition().duration(750).call(zoom.transform, initialTransform)
+      })
+
+    // Create a group for all tree elements that will be zoomed
+    const g = svg.append("g")
+      .attr("class", "tree-group")
+
+    // Groups for links and nodes (inside the zoomable group)
+    const gLink = g.append("g")
       .attr("fill", "none")
       .attr("stroke", "#6c757d")
       .attr("stroke-opacity", 0.6)
       .attr("stroke-width", 1.5)
 
-    const gNode = svg.append("g")
+    const gNode = g.append("g")
       .attr("cursor", "pointer")
       .attr("stroke-linejoin", "round")
       .attr("stroke-width", 2)
@@ -127,8 +184,15 @@ function RouteComponent() {
       .style("max-width", "200px")
       .style("word-wrap", "break-word")
 
+    // Set initial zoom and center the tree
+    const initialTransform = d3.zoomIdentity
+      .translate(0, 50) // Center the tree with slight vertical offset
+      .scale(1.5) // Initial zoom level (150%)
+
+    // Apply initial transform
+    svg.call(zoom.transform, initialTransform)
+
     update(root)
-    updateViewBox()
 
     /**
      * Updates the tree visualization with transitions.
@@ -139,9 +203,6 @@ function RouteComponent() {
 
       const nodes = root.descendants()
       const links = root.links()
-
-      // Update viewBox after layout
-      updateViewBox()
 
       // ---- NODES ----
       const node = gNode.selectAll("g").data(nodes, (_d, i) => i)
@@ -371,12 +432,29 @@ function RouteComponent() {
     // Cleanup function
     return () => {
       tooltip.remove()
+      d3.select(".zoom-controls").remove()
     }
   })
 
   return (
-    <div style="display: flex; width: 100%; height: 600px;">
-      <div id="tree-container" style="flex: 1; height: 100%;" />
+    <div style="display: flex; width: 100%; height: 600px; position: relative;">
+      <div id="tree-container" style="flex: 1; height: 100%; position: relative; overflow: hidden;">
+        <style>
+          {`
+            .zoom-controls button:hover {
+              opacity: 0.8;
+            }
+            .zoom-controls button:active {
+              transform: scale(0.95);
+            }
+            #tree-container svg {
+              width: 100%;
+              height: 100%;
+              max-height: 600px;
+            }
+          `}
+        </style>
+      </div>
       <div id="sidebar" style="width: 300px; padding: 20px; border-left: 1px solid #ccc; overflow-y: auto;">
         <h3>Node Information</h3>
         {currentNode() ? (
